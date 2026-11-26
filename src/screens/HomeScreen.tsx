@@ -1,271 +1,426 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import { AppButton } from '../components/AppButton';
 import { CategorySelector } from '../components/CategorySelector';
 import { CategoryFilter } from '../components/CategoryFilter';
 import { ClothingImagePreview } from '../components/ClothingImagePreview';
 import { ClothingItemCard } from '../components/ClothingItemCard';
+import { ColorSwatchSelector } from '../components/ColorSwatchSelector';
+import { EditClothingItemModal } from '../components/EditClothingItemModal';
 import { EmptyWardrobe } from '../components/EmptyWardrobe';
+import { LegacyImportBanner } from '../components/LegacyImportBanner';
 import { CLOTHING_CATEGORIES, CLOTHING_CATEGORY_FILTERS } from '../constants/clothingCategories';
 import { useClothingForm } from '../hooks/useClothingForm';
 import { theme } from '../styles/theme';
-import type { ClothingCategory, ClothingCategoryFilter, ClothingItem } from '../types/clothing';
+import type { ClothingCategoryFilter, ClothingItem } from '../types/clothing';
 
-export function HomeScreen() {
+type HomeScreenProps = {
+  email: string;
+  onSignOut: () => void;
+  ownerId: string;
+};
+
+const GRID_GAP = 14;
+
+export function HomeScreen({ email, onSignOut, ownerId }: HomeScreenProps) {
   const {
     cancelSelection,
+    chooseImage,
     clothingItems,
-    imageUri,
+    editClothingItem,
+    hasPendingSave,
+    importLegacyWardrobe,
+    isComposerOpen,
+    isImporting,
     isLoadingWardrobe,
-    pickImage,
+    isPreparingImage,
+    isRefreshing,
+    isSaving,
+    legacyImportState,
+    openComposer,
+    pendingOperationCount,
+    refreshWardrobe,
     removeClothingItem,
     saveClothingItem,
     selectedCategory,
+    selectedColor,
+    selectedImage,
     setSelectedCategory,
-    updateClothingItemCategory,
-  } = useClothingForm();
+    setSelectedColor,
+    syncMessage,
+  } = useClothingForm(ownerId);
+  const { width: windowWidth } = useWindowDimensions();
   const [selectedFilter, setSelectedFilter] = useState<ClothingCategoryFilter>('Todas');
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editingCategory, setEditingCategory] = useState<ClothingCategory>('Playera');
+  const [editingItem, setEditingItem] = useState<ClothingItem | null>(null);
 
+  const pagePadding = windowWidth < 600 ? theme.spacing.md : theme.spacing.xl;
+  const contentWidth = Math.max(280, Math.min(1180, windowWidth - pagePadding * 2));
+  const columnCount =
+    contentWidth >= 1040 ? 4 : contentWidth >= 720 ? 3 : contentWidth >= 340 ? 2 : 1;
+  const cardWidth = (contentWidth - GRID_GAP * (columnCount - 1)) / columnCount;
   const filteredItems =
     selectedFilter === 'Todas'
       ? clothingItems
       : clothingItems.filter((item) => item.category === selectedFilter);
-
   const counterText =
     selectedFilter === 'Todas'
-      ? `Prendas guardadas: ${clothingItems.length}`
-      : `Mostrando ${filteredItems.length} de ${clothingItems.length} prendas`;
-
-  const startEditingItem = (item: ClothingItem) => {
-    setEditingItemId(item.id);
-    setEditingCategory(item.category);
-  };
-
-  const cancelEditingItem = () => {
-    setEditingItemId(null);
-  };
-
-  const saveEditingItem = async (itemId: string) => {
-    const didSave = await updateClothingItemCategory(itemId, editingCategory);
-
-    if (didSave) {
-      cancelEditingItem();
-    }
-  };
+      ? `${clothingItems.length} ${clothingItems.length === 1 ? 'prenda' : 'prendas'}`
+      : `${filteredItems.length} de ${clothingItems.length} prendas`;
+  const draftIsLocked = isSaving || hasPendingSave;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.eyebrow}>ClotheMe</Text>
-          <Text style={styles.title}>Mi Armario</Text>
-          <Text style={styles.description}>
-            Guarda tus prendas, ordénalas por categoría y encuentra rápido lo que tienes.
-          </Text>
-          <View style={styles.counterBadge}>
-            <Text style={styles.counter}>
-              {isLoadingWardrobe ? 'Cargando prendas...' : counterText}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Nueva prenda</Text>
-
-          {!imageUri ? (
-            <View style={styles.uploadState}>
-              <Text style={styles.uploadTitle}>Agrega una foto de tu prenda</Text>
-              <Text style={styles.uploadText}>
-                Usa una imagen clara para reconocerla fácilmente en tu armario.
+    <>
+      <ScrollView
+        contentContainerStyle={[styles.container, { paddingHorizontal: pagePadding }]}
+        refreshControl={
+          <RefreshControl
+            onRefresh={() => void refreshWardrobe()}
+            refreshing={isRefreshing}
+            tintColor={theme.colors.primary}
+          />
+        }
+      >
+        <View style={[styles.content, { maxWidth: contentWidth }]}>
+          <View style={styles.header}>
+            <View style={styles.headingCopy}>
+              <Text style={styles.eyebrow}>ClotheMe · armario privado</Text>
+              <Text style={styles.title}>Mi Armario</Text>
+              <Text style={styles.description}>
+                Tus prendas y fotos sincronizadas en celular, tablet y laptop.
               </Text>
-              <AppButton
-                disabled={isLoadingWardrobe}
-                onPress={pickImage}
-                title="Subir desde galería"
-              />
+              <Text style={styles.account} numberOfLines={1}>
+                Sesión: {email}
+              </Text>
             </View>
-          ) : (
-            <>
-              <ClothingImagePreview imageUri={imageUri} />
 
-              <Text style={styles.subtitle}>Selecciona una categoría</Text>
+            <View style={styles.headerActions}>
+              <AppButton onPress={openComposer} title="Agregar prenda" />
+              <AppButton
+                disabled={isRefreshing}
+                onPress={() => void refreshWardrobe()}
+                title={isRefreshing ? 'Actualizando...' : 'Actualizar'}
+                variant="secondary"
+              />
+              <AppButton onPress={onSignOut} title="Cerrar sesión" variant="secondary" />
+            </View>
+          </View>
 
+          {syncMessage ? (
+            <View style={styles.syncNotice}>
+              <Text style={styles.syncNoticeTitle}>
+                {pendingOperationCount > 0
+                  ? `${pendingOperationCount} cambio(s) pendiente(s)`
+                  : 'Sin conexión con el armario'}
+              </Text>
+              <Text style={styles.syncNoticeText}>{syncMessage}</Text>
+            </View>
+          ) : null}
+
+          <LegacyImportBanner
+            importState={legacyImportState}
+            isImporting={isImporting}
+            onImport={() => void importLegacyWardrobe()}
+          />
+
+          {isComposerOpen ? (
+            <View style={styles.formSection}>
+              <View style={styles.sectionHeaderRow}>
+                <View style={styles.sectionHeadingCopy}>
+                  <Text style={styles.sectionTitle}>Agregar prenda</Text>
+                  <Text style={styles.sectionHint}>
+                    Las imágenes se convierten a JPEG y deben quedar por debajo de 8 MB.
+                  </Text>
+                </View>
+                <AppButton
+                  disabled={draftIsLocked}
+                  onPress={() => void cancelSelection()}
+                  title="Cerrar"
+                  variant="secondary"
+                />
+              </View>
+
+              {selectedImage ? (
+                <ClothingImagePreview imageUri={selectedImage.localUri} />
+              ) : (
+                <View style={styles.photoPlaceholder}>
+                  <Text style={styles.photoPlaceholderTitle}>Agrega una foto clara</Text>
+                  <Text style={styles.photoPlaceholderText}>
+                    Puedes usar la cámara o elegir un archivo del dispositivo.
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.photoActions}>
+                <AppButton
+                  disabled={isPreparingImage || draftIsLocked}
+                  onPress={() => void chooseImage('camera')}
+                  title={isPreparingImage ? 'Preparando...' : 'Tomar foto'}
+                  variant="secondary"
+                />
+                <AppButton
+                  disabled={isPreparingImage || draftIsLocked}
+                  onPress={() => void chooseImage('library')}
+                  title="Elegir foto"
+                  variant="secondary"
+                />
+              </View>
+
+              <Text style={styles.fieldLabel}>Categoría</Text>
               <CategorySelector
                 categories={CLOTHING_CATEGORIES}
                 onSelectCategory={setSelectedCategory}
                 selectedCategory={selectedCategory}
               />
 
-              <View style={styles.actionButtons}>
-                <AppButton onPress={pickImage} title="Cambiar foto" variant="secondary" />
+              <Text style={styles.fieldLabel}>Color principal (opcional)</Text>
+              <Text style={styles.fieldHint}>
+                Elige o corrige el color manualmente; el nombre siempre queda visible.
+              </Text>
+              <ColorSwatchSelector
+                onSelectColor={setSelectedColor}
+                selectedColor={selectedColor}
+              />
+
+              <View style={styles.saveAction}>
                 <AppButton
-                  disabled={isLoadingWardrobe}
-                  onPress={saveClothingItem}
-                  title="Guardar prenda"
+                  disabled={isSaving || !selectedImage}
+                  onPress={() => void saveClothingItem()}
+                  title={
+                    isSaving
+                      ? 'Guardando...'
+                      : hasPendingSave
+                        ? 'Reintentar guardado'
+                        : 'Guardar prenda'
+                  }
                   variant="success"
                 />
-                <AppButton onPress={cancelSelection} title="Cancelar" variant="secondary" />
               </View>
-            </>
-          )}
-        </View>
+            </View>
+          ) : null}
 
-        <View style={styles.wardrobeSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Prendas guardadas</Text>
-            <Text style={styles.sectionHint}>Filtra y edita tus categorías</Text>
-          </View>
+          <View style={styles.wardrobeSection}>
+            <View style={styles.wardrobeHeadingRow}>
+              <View>
+                <Text style={styles.sectionTitle}>Prendas</Text>
+                <Text style={styles.sectionHint}>{counterText}</Text>
+              </View>
+              {isLoadingWardrobe ? <ActivityIndicator color={theme.colors.primary} /> : null}
+            </View>
 
-          <CategoryFilter
-            filters={CLOTHING_CATEGORY_FILTERS}
-            onSelectFilter={setSelectedFilter}
-            selectedFilter={selectedFilter}
-          />
-
-          {isLoadingWardrobe ? (
-            <Text style={styles.loadingText}>Cargando tu armario...</Text>
-          ) : clothingItems.length === 0 ? (
-            <EmptyWardrobe />
-          ) : filteredItems.length === 0 ? (
-            <EmptyWardrobe
-              description="Cambia el filtro o guarda una prenda con esta categoría."
-              title="No hay prendas en esta categoría"
+            <CategoryFilter
+              filters={CLOTHING_CATEGORY_FILTERS}
+              onSelectFilter={setSelectedFilter}
+              selectedFilter={selectedFilter}
             />
-          ) : (
-            filteredItems.map((item) => (
-              <ClothingItemCard
-                editingCategory={editingCategory}
-                isEditing={editingItemId === item.id}
-                item={item}
-                key={item.id}
-                onCancelEdit={cancelEditingItem}
-                onChangeEditingCategory={setEditingCategory}
-                onDelete={removeClothingItem}
-                onEdit={startEditingItem}
-                onSaveEdit={saveEditingItem}
+
+            {isLoadingWardrobe ? (
+              <Text style={styles.loadingText}>Abriendo tu armario privado...</Text>
+            ) : clothingItems.length === 0 ? (
+              <EmptyWardrobe description="Toca Agregar prenda para guardar tu primera foto." />
+            ) : filteredItems.length === 0 ? (
+              <EmptyWardrobe
+                description="Cambia el filtro o agrega una prenda con esta categoría."
+                title="No hay prendas en esta categoría"
               />
-            ))
-          )}
+            ) : (
+              <View style={styles.grid}>
+                {filteredItems.map((item) => (
+                  <ClothingItemCard
+                    item={item}
+                    key={item.id}
+                    onDelete={(selectedItem) => void removeClothingItem(selectedItem)}
+                    onEdit={setEditingItem}
+                    width={cardWidth}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+
+      <EditClothingItemModal
+        item={editingItem}
+        onClose={() => setEditingItem(null)}
+        onSave={editClothingItem}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  actionButtons: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    justifyContent: 'center',
-    marginTop: theme.spacing.md,
+  account: {
+    color: theme.colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: theme.spacing.sm,
   },
   container: {
     alignItems: 'center',
     backgroundColor: theme.colors.background,
     flexGrow: 1,
-    padding: theme.spacing.lg,
+    paddingBottom: 56,
+    paddingTop: theme.spacing.xl,
   },
   content: {
-    maxWidth: 560,
     width: '100%',
-  },
-  counter: {
-    color: theme.colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  counterBadge: {
-    alignSelf: 'center',
-    backgroundColor: theme.colors.primarySoft,
-    borderRadius: theme.borderRadius.pill,
-    marginTop: theme.spacing.lg,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.sm,
   },
   description: {
     color: theme.colors.textMuted,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
+    fontSize: 16,
+    lineHeight: 23,
   },
   eyebrow: {
     color: theme.colors.primary,
     fontSize: 13,
     fontWeight: '800',
-    marginBottom: theme.spacing.xs,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
+  },
+  fieldHint: {
+    color: theme.colors.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: theme.spacing.md,
+  },
+  fieldLabel: {
+    color: theme.colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: theme.spacing.sm,
+    marginTop: theme.spacing.lg,
   },
   formSection: {
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
     borderRadius: theme.borderRadius.xl,
     borderWidth: 1,
+    marginBottom: theme.spacing.xxl,
     padding: theme.spacing.lg,
     ...theme.shadow,
   },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: GRID_GAP,
+  },
   header: {
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xl,
+    justifyContent: 'space-between',
     marginBottom: theme.spacing.xl,
-    marginTop: theme.spacing.lg,
   },
-  sectionTitle: {
+  headerActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+  },
+  headingCopy: {
+    flex: 1,
+    maxWidth: 640,
+    minWidth: 260,
+  },
+  loadingText: {
+    color: theme.colors.textMuted,
+    padding: theme.spacing.xl,
+    textAlign: 'center',
+  },
+  photoActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+    justifyContent: 'center',
+  },
+  photoPlaceholder: {
+    alignItems: 'center',
+    backgroundColor: theme.colors.primarySoft,
+    borderColor: '#b8d0c2',
+    borderRadius: theme.borderRadius.lg,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    marginBottom: theme.spacing.lg,
+    padding: theme.spacing.xxl,
+  },
+  photoPlaceholderText: {
+    color: theme.colors.textMuted,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  photoPlaceholderTitle: {
     color: theme.colors.text,
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: theme.spacing.xs,
   },
-  sectionHeader: {
-    marginBottom: theme.spacing.md,
+  saveAction: {
+    alignItems: 'flex-start',
+    marginTop: theme.spacing.xl,
+  },
+  sectionHeaderRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.md,
+    justifyContent: 'space-between',
+    marginBottom: theme.spacing.lg,
+  },
+  sectionHeadingCopy: {
+    flex: 1,
+    minWidth: 220,
   },
   sectionHint: {
     color: theme.colors.textMuted,
     fontSize: 13,
+    lineHeight: 19,
     marginTop: theme.spacing.xs,
   },
-  loadingText: {
-    color: theme.colors.textMuted,
-    textAlign: 'center',
+  sectionTitle: {
+    color: theme.colors.text,
+    fontSize: 22,
+    fontWeight: '800',
   },
-  subtitle: {
-    color: theme.colors.textMuted,
-    fontSize: 18,
-    fontWeight: '600',
-    marginBottom: theme.spacing.md,
-    textAlign: 'center',
+  syncNotice: {
+    backgroundColor: theme.colors.warningSoft,
+    borderColor: '#efd69c',
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 1,
+    marginBottom: theme.spacing.lg,
+    padding: theme.spacing.md,
+  },
+  syncNoticeText: {
+    color: theme.colors.warning,
+    lineHeight: 20,
+  },
+  syncNoticeTitle: {
+    color: theme.colors.warning,
+    fontWeight: '800',
+    marginBottom: theme.spacing.xs,
   },
   title: {
     color: theme.colors.text,
-    fontSize: 32,
+    fontSize: 36,
     fontWeight: '800',
-    marginBottom: theme.spacing.sm,
-    textAlign: 'center',
-  },
-  uploadState: {
-    alignItems: 'center',
-    backgroundColor: theme.colors.primarySoft,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.lg,
-    borderStyle: 'dashed',
-    borderWidth: 1,
-    padding: theme.spacing.xl,
-  },
-  uploadText: {
-    color: theme.colors.textMuted,
-    lineHeight: 20,
-    marginBottom: theme.spacing.lg,
-    textAlign: 'center',
-  },
-  uploadTitle: {
-    color: theme.colors.text,
-    fontSize: 17,
-    fontWeight: '700',
     marginBottom: theme.spacing.xs,
+    marginTop: theme.spacing.xs,
+  },
+  wardrobeHeadingRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: theme.spacing.md,
   },
   wardrobeSection: {
-    marginTop: theme.spacing.xxl,
     width: '100%',
   },
 });

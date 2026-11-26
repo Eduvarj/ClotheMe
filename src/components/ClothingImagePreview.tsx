@@ -14,8 +14,9 @@ const styles = StyleSheet.create({
   image: {
     borderRadius: theme.borderRadius.lg,
     alignSelf: 'center',
-    height: 240,
+    aspectRatio: 1,
     marginBottom: theme.spacing.lg,
-    width: 240,
+    maxWidth: 360,
+    width: '100%',
   },
 });

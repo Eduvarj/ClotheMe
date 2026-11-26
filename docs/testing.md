@@ -1,44 +1,59 @@
-# QA manual de ClotheMe
+# Verificación de ClotheMe 2.0 — fase 1
 
-Usa esta checklist antes de publicar o hacer merge de una versión estable.
+Fecha de la revisión local: 3 de noviembre de 2026.
 
-## Preparación
+## Pruebas automatizadas ejecutadas
 
-- [ ] Instalar dependencias con `npm install`.
-- [ ] Ejecutar `npm run type-check`.
-- [ ] Ejecutar `npx expo export --platform web`.
-- [ ] Iniciar la app con `npx expo start -c`.
+- [x] `npm run type-check`.
+- [x] `npx expo export --platform web` (317 módulos; exportación completada en `dist/`).
+- [x] `npx expo install --check` (dependencias compatibles con Expo SDK 57).
+- [x] `npm audit --omit=dev` (0 avisos críticos después de fijar `shell-quote` 1.11.0).
 
-## Funcionalidad principal
+La auditoría conserva 13 avisos transitivos del toolchain de Expo 57 (2 altos, 9 moderados y 2 bajos). La corrección automática ofrecida requiere subir a Expo 58, por lo que queda fuera de esta fase. No se ejecutó `npm audit fix --force`.
 
-- [ ] Abrir la app sin prendas guardadas y confirmar que se muestra el estado vacío.
-- [ ] Guardar una prenda con imagen y categoría.
-- [ ] Guardar varias prendas de categorías diferentes.
-- [ ] Confirmar que el contador se actualiza correctamente.
-- [ ] Filtrar por `Todas`, `Playera`, `Pantalón`, `Calzado` y `Accesorio`.
-- [ ] Filtrar una categoría vacía y confirmar que aparece el mensaje correspondiente.
-- [ ] Editar la categoría de una prenda y confirmar que cambia en la lista.
-- [ ] Eliminar una prenda y confirmar que aparece el diálogo de confirmación.
-- [ ] Cancelar una eliminación y confirmar que la prenda permanece.
-- [ ] Confirmar una eliminación y revisar que la prenda desaparece.
+## Revisión estática ejecutada
 
-## Persistencia
+- [x] El cliente solo lee `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- [x] No existe flujo cliente de `signUp`.
+- [x] La migración crea un bucket privado y habilita RLS para tabla y objetos.
+- [x] Las rutas de fotos comienzan con el UUID del usuario autenticado.
+- [x] Las operaciones pendientes usan referencias y rutas estables para admitir reintentos.
+- [x] La importación usa `legacy:<id>` y no elimina `@clotheme/wardrobe-items` ni sus imágenes originales.
 
-- [ ] En web, guardar una prenda y refrescar el navegador.
-- [ ] Confirmar que la prenda sigue visible después del refresh.
-- [ ] Confirmar que la imagen sigue visible después del refresh.
-- [ ] Editar una categoría, refrescar y confirmar que el cambio persiste.
-- [ ] Eliminar una prenda, refrescar y confirmar que no vuelve a aparecer.
-- [ ] Probar que una imagen rota o antigua muestra `Imagen no disponible` sin romper la app.
+## Pendiente: requiere proyecto y credenciales de Supabase
 
-## Plataformas
+- [ ] Aplicar la migración en un proyecto de prueba.
+- [ ] Crear dos cuentas desde Authentication > Users con el registro público desactivado.
+- [ ] Confirmar que la sesión persiste después de cerrar y volver a abrir la app.
+- [ ] Confirmar que cerrar sesión elimina el acceso al armario.
+- [ ] Con la cuenta B, comprobar que no se leen ni modifican filas o fotos de la cuenta A.
+- [ ] Comprobar que las URLs firmadas dejan de funcionar después de su vencimiento.
+- [ ] Simular un fallo entre Storage y Postgres, recuperar la conexión y tocar **Actualizar**.
+- [ ] Simular un fallo al borrar la foto después de borrar la fila y confirmar la limpieza posterior.
 
-- [ ] Probar en web.
-- [ ] Probar en Expo Go.
-- [ ] Verificar que no haya errores visibles en consola.
-- [ ] Verificar que los botones principales sigan siendo claros en una pantalla pequeña.
+## Pendiente: requiere dispositivos
 
-## Capturas
+- [ ] Android: tomar una foto, elegir una foto, denegar permisos y reintentarlos.
+- [ ] iOS: tomar una foto HEIC, confirmar su conversión a JPEG y verla en web.
+- [ ] Web: elegir archivo y probar **Tomar foto** en un navegador/dispositivo compatible.
+- [ ] Rechazar un archivo no compatible y una imagen original mayor a 20 MB.
+- [ ] Revisar la cuadrícula en teléfono, tablet y laptop.
+- [ ] Probar edición de categoría y de cada muestra de color.
+- [ ] Probar filtros y estados vacíos.
+- [ ] Confirmar y cancelar una eliminación en móvil y web.
 
-- [ ] Agregar capturas reales en `docs/screenshots/` cuando estén disponibles.
-- [ ] Actualizar el README si se agregan rutas concretas de capturas.
+## Pendiente: prueba principal entre celular y laptop
+
+- [ ] Iniciar sesión con la misma cuenta en ambos dispositivos.
+- [ ] Guardar una prenda desde el celular.
+- [ ] Abrir o actualizar la app web en la laptop.
+- [ ] Confirmar que aparecen la fila, la foto, la categoría y el color.
+- [ ] Editar desde la laptop y comprobar el cambio en el celular después de actualizar.
+
+## Pendiente: migración desde ClotheMe 1.x
+
+- [ ] En el dispositivo o navegador original, detectar prendas en `@clotheme/wardrobe-items`.
+- [ ] Cancelar la confirmación y comprobar que no se sube nada.
+- [ ] Importar y confirmar que las copias locales permanecen.
+- [ ] Interrumpir la importación, reintentar y comprobar que no hay duplicados.
+- [ ] Probar una URI local ausente y confirmar que se muestra su categoría e identificador.

@@ -2,8 +2,8 @@
   "expo": {
     "name": "ClotheMe",
     "slug": "ClotheMe",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "version": "2.0.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
@@ -20,6 +20,16 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ClotheMe usa tus fotos para guardar prendas en tu armario privado.",
+          "cameraPermission": "ClotheMe usa la cámara para fotografiar prendas de tu armario.",
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

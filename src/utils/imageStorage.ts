@@ -108,3 +108,49 @@ export async function removeWardrobeImage(imageUri: string) {
 
   await FileSystem.deleteAsync(imageUri, { idempotent: true });
 }
+
+export async function getImageByteSize(imageUri: string) {
+  if (Platform.OS === 'web') {
+    const response = await fetch(imageUri);
+
+    if (!response.ok) {
+      throw new Error('No se pudo leer la imagen seleccionada.');
+    }
+
+    return (await response.blob()).size;
+  }
+
+  const info = await FileSystem.getInfoAsync(imageUri);
+
+  if (!info.exists) {
+    throw new Error('La imagen ya no está disponible en este dispositivo.');
+  }
+
+  return info.size ?? 0;
+}
+
+export async function isWardrobeImageAvailable(imageUri: string) {
+  if (!imageUri) {
+    return false;
+  }
+
+  if (Platform.OS !== 'web') {
+    try {
+      const info = await FileSystem.getInfoAsync(imageUri);
+      return info.exists;
+    } catch {
+      return false;
+    }
+  }
+
+  if (imageUri.startsWith('data:image/')) {
+    return imageUri.includes(',') && imageUri.length > 32;
+  }
+
+  try {
+    const response = await fetch(imageUri);
+    return response.ok && (await response.blob()).size > 0;
+  } catch {
+    return false;
+  }
+}

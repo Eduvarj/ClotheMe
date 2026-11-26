@@ -1,16 +1,20 @@
 {
   "name": "clotheme",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "main": "index.ts",
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
-    "expo": "~57.0.24",
+    "@supabase/supabase-js": "^2.118.0",
+    "base64-arraybuffer": "^1.0.2",
+    "expo": "~57.0.31",
     "expo-file-system": "~57.0.7",
-    "expo-image-picker": "~57.0.19",
+    "expo-image-manipulator": "~57.0.21",
+    "expo-image-picker": "~57.0.20",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "^0.21.2"
   },
   "devDependencies": {
@@ -23,6 +27,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "type-check": "tsc --noEmit"
+  },
+  "overrides": {
+    "shell-quote": "1.11.0"
   },
   "private": true
 }
